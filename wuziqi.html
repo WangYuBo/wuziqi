@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>五子棋游戏</title>
+    <style>
+        body {
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .game-container {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            text-align: center;
+        }
+
+        h1 {
+            color: #2c3e50;
+            margin-bottom: 20px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        #gameCanvas {
+            border: 3px solid #8b4513;
+            border-radius: 10px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+            cursor: pointer;
+            background: #f4e4bc;
+        }
+
+        .game-info {
+            margin-top: 20px;
+        }
+
+        #gameStatus {
+            font-size: 1.3em;
+            font-weight: bold;
+            margin-bottom: 15px;
+            padding: 10px;
+            border-radius: 8px;
+            background: #ecf0f1;
+            color: #2c3e50;
+        }
+
+        .game-status-player {
+            color: #e74c3c;
+        }
+
+        .game-status-ai {
+            color: #3498db;
+        }
+
+        .game-status-win {
+            background: #2ecc71;
+            color: white;
+            animation: winPulse 1s infinite;
+        }
+
+        .game-status-lose {
+            background: #e74c3c;
+            color: white;
+            animation: losePulse 1s infinite;
+        }
+
+        @keyframes winPulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+
+        @keyframes losePulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+
+        .controls {
+            margin-top: 20px;
+        }
+
+        button {
+            background: #3498db;
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            font-size: 1.1em;
+            border-radius: 8px;
+            cursor: pointer;
+            margin: 0 10px;
+            transition: all 0.3s ease;
+            font-weight: bold;
+        }
+
+        button:hover {
+            background: #2980b9;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(52, 152, 219, 0.3);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        .game-rules {
+            margin-top: 20px;
+            text-align: left;
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            max-width: 400px;
+        }
+
+        .game-rules h3 {
+            color: #2c3e50;
+            margin-bottom: 10px;
+        }
+
+        .game-rules ul {
+            color: #34495e;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1>五子棋游戏</h1>
+        <canvas id="gameCanvas" width="600" height="600"></canvas>
+        
+        <div class="game-info">
+            <div id="gameStatus">轮到您下棋（黑子）</div>
+            <div class="controls">
+                <button onclick="newGame()">重新开始</button>
+            </div>
+        </div>
+
+        <div class="game-rules">
+            <h3>游戏规则</h3>
+            <ul>
+                <li>您使用黑子先手</li>
+                <li>电脑使用白子</li>
+                <li>首先连成五子者获胜</li>
+                <li>可以横、竖、斜方向连成五子</li>
+                <li>点击棋盘空位落子</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        // 游戏常量
+        const BOARD_SIZE = 15;
+        const CANVAS_SIZE = 600;
+        const CELL_SIZE = CANVAS_SIZE / (BOARD_SIZE + 1);
+        const EMPTY = 0;
+        const BLACK = 1;
+        const WHITE = 2;
+
+        // 游戏状态
+        let board = [];
+        let currentPlayer = BLACK;
+        let gameOver = false;
+        let isAIThinking = false;
+
+        // Canvas上下文
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // 初始化游戏
+        function initGame() {
+            board = Array(BOARD_SIZE).fill().map(() => Array(BOARD_SIZE).fill(EMPTY));
+            currentPlayer = BLACK;
+            gameOver = false;
+            isAIThinking = false;
+            drawBoard();
+            updateGameStatus();
+        }
+
+        // 绘制棋盘
+        function drawBoard() {
+            ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+            
+            // 绘制背景
+            ctx.fillStyle = '#f4e4bc';
+            ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+
+            // 绘制网格线
+            ctx.strokeStyle = '#8b4513';
+            ctx.lineWidth = 2;
+            
+            for (let i = 0; i < BOARD_SIZE; i++) {
+                // 垂直线
+                ctx.beginPath();
+                ctx.moveTo((i + 1) * CELL_SIZE, CELL_SIZE);
+                ctx.lineTo((i + 1) * CELL_SIZE, CANVAS_SIZE - CELL_SIZE);
+                ctx.stroke();
+                
+                // 水平线
+                ctx.beginPath();
+                ctx.moveTo(CELL_SIZE, (i + 1) * CELL_SIZE);
+                ctx.lineTo(CANVAS_SIZE - CELL_SIZE, (i + 1) * CELL_SIZE);
+                ctx.stroke();
+            }
+
+            // 绘制星位
+            drawStarPoints();
+
+            // 绘制已有棋子
+            for (let i = 0; i < BOARD_SIZE; i++) {
+                for (let j = 0; j < BOARD_SIZE; j++) {
+                    if (board[i][j] !== EMPTY) {
+                        drawPiece(i, j, board[i][j]);
+                    }
+                }
+            }
+        }
+
+        // 绘制星位点
+        function drawStarPoints() {
+            ctx.fillStyle = '#8b4513';
+            const starPositions = [3, 7, 11];
+            
+            starPositions.forEach(x => {
+                starPositions.forEach(y => {
+                    const centerX = (x + 1) * CELL_SIZE;
+                    const centerY = (y + 1) * CELL_SIZE;
+                    
+                    ctx.beginPath();
+                    ctx.arc(centerX, centerY, 4, 0, 2 * Math.PI);
+                    ctx.fill();
+                });
+            });
+        }
+
+        // 绘制棋子
+        function drawPiece(row, col, player) {
+            const centerX = (col + 1) * CELL_SIZE;
+            const centerY = (row + 1) * CELL_SIZE;
+            const radius = CELL_SIZE * 0.4;
+
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.3)';
+            ctx.shadowBlur = 5;
+            ctx.shadowOffsetX = 2;
+            ctx.shadowOffsetY = 2;
+
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, radius, 0, 2 * Math.PI);
+            
+            if (player === BLACK) {
+                ctx.fillStyle = '#2c3e50';
+                ctx.fill();
+                // 添加高光
+                ctx.beginPath();
+                ctx.arc(centerX - radius * 0.3, centerY - radius * 0.3, radius * 0.2, 0, 2 * Math.PI);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+                ctx.fill();
+            } else {
+                ctx.fillStyle = '#ecf0f1';
+                ctx.fill();
+                ctx.strokeStyle = '#2c3e50';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+            }
+
+            // 清除阴影
+            ctx.shadowColor = 'transparent';
+            ctx.shadowBlur = 0;
+            ctx.shadowOffsetX = 0;
+            ctx.shadowOffsetY = 0;
+        }
+
+        // 处理鼠标点击
+        function handleCanvasClick(event) {
+            if (gameOver || isAIThinking || currentPlayer !== BLACK) return;
+
+            const rect = canvas.getBoundingClientRect();
+            const x = event.clientX - rect.left;
+            const y = event.clientY - rect.top;
+
+            const col = Math.round((x - CELL_SIZE) / CELL_SIZE);
+            const row = Math.round((y - CELL_SIZE) / CELL_SIZE);
+
+            if (isValidMove(row, col)) {
+                makeMove(row, col, BLACK);
+                
+                if (checkWin(row, col, BLACK)) {
+                    endGame('恭喜！您获胜了！', 'win');
+                    return;
+                }
+
+                if (isBoardFull()) {
+                    endGame('平局！棋盘已满！', 'draw');
+                    return;
+                }
+
+                currentPlayer = WHITE;
+                updateGameStatus();
+                
+                // AI思考
+                isAIThinking = true;
+                setTimeout(() => {
+                    aiMove();
+                }, 500);
+            }
+        }
+
+        // AI落子
+        function aiMove() {
+            const bestMove = getBestMove();
+            if (bestMove) {
+                makeMove(bestMove.row, bestMove.col, WHITE);
+                
+                if (checkWin(bestMove.row, bestMove.col, WHITE)) {
+                    endGame('电脑获胜！再试一次？', 'lose');
+                    isAIThinking = false;
+                    return;
+                }
+
+                if (isBoardFull()) {
+                    endGame('平局！棋盘已满！', 'draw');
+                    isAIThinking = false;
+                    return;
+                }
+            }
+
+            currentPlayer = BLACK;
+            isAIThinking = false;
+            updateGameStatus();
+        }
+
+        // 检查即时威胁 - 检测玩家（黑子）的四连威胁
+        function checkImmediateThreat() {
+            const directions = [[0, 1], [1, 0], [1, 1], [1, -1]]; // 水平、垂直、主对角线、副对角线
+
+            for (let row = 0; row < BOARD_SIZE; row++) {
+                for (let col = 0; col < BOARD_SIZE; col++) {
+                    if (board[row][col] === BLACK) {
+                        for (const [dx, dy] of directions) {
+                            // 检查是否形成四连威胁
+                            const threat = checkFourInRowThreat(row, col, dx, dy, BLACK);
+                            if (threat) {
+                                return threat;
+                            }
+                        }
+                    }
+                }
+            }
+            return null; // 没有威胁
+        }
+
+        // 检查特定方向的四连威胁
+        function checkFourInRowThreat(row, col, dx, dy, player) {
+            let count = 1; // 包含当前位置
+            let emptyPos = null;
+
+            // 向正方向检查
+            for (let i = 1; i < 5; i++) {
+                const newRow = row + i * dx;
+                const newCol = col + i * dy;
+
+                if (newRow < 0 || newRow >= BOARD_SIZE || newCol < 0 || newCol >= BOARD_SIZE) {
+                    break;
+                }
+
+                if (board[newRow][newCol] === player) {
+                    count++;
+                } else if (board[newRow][newCol] === EMPTY) {
+                    if (count === 4 && !emptyPos) {
+                        emptyPos = { row: newRow, col: newCol };
+                    }
+                    break;
+                } else {
+                    break; // 遇到对方棋子
+                }
+            }
+
+            // 向负方向检查
+            for (let i = 1; i < 5; i++) {
+                const newRow = row - i * dx;
+                const newCol = col - i * dy;
+
+                if (newRow < 0 || newRow >= BOARD_SIZE || newCol < 0 || newCol >= BOARD_SIZE) {
+                    break;
+                }
+
+                if (board[newRow][newCol] === player) {
+                    count++;
+                } else if (board[newRow][newCol] === EMPTY) {
+                    if (count === 4 && !emptyPos) {
+                        emptyPos = { row: newRow, col: newCol };
+                    }
+                    break;
+                } else {
+                    break; // 遇到对方棋子
+                }
+            }
+
+            // 如果有四连且有空位可以形成五连，返回阻挡位置
+            if (count === 4 && emptyPos) {
+                return emptyPos;
+            }
+
+            return null;
+        }
+
+        // Minimax AI算法 - 获取最佳落子
+        function getBestMove() {
+            // 首先检查即时威胁
+            const threat = checkImmediateThreat();
+            if (threat) {
+                return threat; // 直接返回阻挡威胁的位置
+            }
+
+            let bestScore = -Infinity;
+            let bestMove = null;
+            const depth = 3; // 搜索深度
+
+            const moves = getPossibleMoves(board);
+
+            for (const move of moves) {
+                // 临时落子
+                board[move.row][move.col] = WHITE;
+                const score = minimax(board, depth - 1, false, -Infinity, Infinity); // AI刚下完，下一层是玩家回合
+                // 撤销落子
+                board[move.row][move.col] = EMPTY;
+
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestMove = move;
+                }
+            }
+
+            return bestMove;
+        }
+
+        // 评估整个棋盘的分数（从AI角度，白子为正，黑子为负）
+        function evaluateBoard(board) {
+            let score = 0;
+
+            for (let row = 0; row < BOARD_SIZE; row++) {
+                for (let col = 0; col < BOARD_SIZE; col++) {
+                    if (board[row][col] !== EMPTY) {
+                        const player = board[row][col];
+                        const directions = [[0, 1], [1, 0], [1, 1], [1, -1]];
+
+                        for (const [dx, dy] of directions) {
+                            const dirScore = evaluateDirection(row, col, dx, dy, player);
+                            if (player === WHITE) {
+                                score += dirScore;
+                            } else {
+                                // 优先防守：对黑子威胁给予更高权重
+                                score -= dirScore * 1.5;
+                            }
+                        }
+                    }
+                }
+            }
+
+            return score;
+        }
+
+        // 评估位置的分数（保留用于兼容性）
+        function evaluatePosition(row, col) {
+            let score = 0;
+
+            // 评估四个方向：水平、垂直、主对角线、副对角线
+            const directions = [
+                [0, 1],   // 水平
+                [1, 0],   // 垂直
+                [1, 1],   // 主对角线
+                [1, -1]   // 副对角线
+            ];
+
+            for (const [dx, dy] of directions) {
+                score += evaluateDirection(row, col, dx, dy, WHITE);
+                score -= evaluateDirection(row, col, dx, dy, BLACK) * 0.9; // 对黑子威胁稍低一些
+            }
+
+            return score;
+        }
+
+        // 评估特定方向的分数
+        function evaluateDirection(row, col, dx, dy, player) {
+            let score = 0;
+            const opponent = player === WHITE ? BLACK : WHITE;
+
+            // 检查从当前位置开始的连续棋子
+            let count = 1; // 包含当前位置
+            let blocked = 0;
+
+            // 向正方向检查
+            for (let i = 1; i < 5; i++) {
+                const newRow = row + i * dx;
+                const newCol = col + i * dy;
+                
+                if (newRow < 0 || newRow >= BOARD_SIZE || newCol < 0 || newCol >= BOARD_SIZE) {
+                    blocked++;
+                    break;
+                }
+                
+                if (board[newRow][newCol] === player) {
+                    count++;
+                } else if (board[newRow][newCol] === opponent) {
+                    blocked++;
+                    break;
+                } else {
+                    break; // 遇到空位，停止检查
+                }
+            }
+
+            // 向负方向检查
+            for (let i = 1; i < 5; i++) {
+                const newRow = row - i * dx;
+                const newCol = col - i * dy;
+                
+                if (newRow < 0 || newRow >= BOARD_SIZE || newCol < 0 || newCol >= BOARD_SIZE) {
+                    blocked++;
+                    break;
+                }
+                
+                if (board[newRow][newCol] === player) {
+                    count++;
+                } else if (board[newRow][newCol] === opponent) {
+                    blocked++;
+                    break;
+                } else {
+                    break; // 遇到空位，停止检查
+                }
+            }
+
+            // 根据连子数和阻挡情况给分
+            if (blocked === 2) {
+                return 0; // 两端都被阻挡，无法形成威胁
+            }
+
+            switch (count) {
+                case 5:
+                    score += 100000; // 五连，立即获胜
+                    break;
+                case 4:
+                    score += blocked === 0 ? 10000 : 1000; // 活四或冲四
+                    break;
+                case 3:
+                    score += blocked === 0 ? 1000 : 100; // 活三或眠三
+                    break;
+                case 2:
+                    score += blocked === 0 ? 100 : 10; // 活二或眠二
+                    break;
+                default:
+                    score += count;
+            }
+
+            return score;
+        }
+
+        // Minimax算法与Alpha-Beta剪枝
+        function minimax(board, depth, maximizingPlayer, alpha, beta) {
+            // 检查游戏是否结束
+            if (isGameOver(board)) {
+                if (checkWinForPlayer(board, WHITE)) return 100000; // AI获胜
+                if (checkWinForPlayer(board, BLACK)) return -100000; // 玩家获胜
+                return 0; // 平局
+            }
+
+            // 达到深度限制，返回评估分数
+            if (depth === 0) {
+                return evaluateBoard(board);
+            }
+
+            if (maximizingPlayer) {
+                // AI回合（白子），最大化分数
+                let maxEval = -Infinity;
+                const moves = getPossibleMoves(board);
+
+                for (const move of moves) {
+                    // 临时落子
+                    board[move.row][move.col] = WHITE;
+                    const eval = minimax(board, depth - 1, false, alpha, beta);
+                    // 撤销落子
+                    board[move.row][move.col] = EMPTY;
+
+                    maxEval = Math.max(maxEval, eval);
+                    alpha = Math.max(alpha, eval);
+                    if (beta <= alpha) {
+                        break; // Alpha-Beta剪枝
+                    }
+                }
+                return maxEval;
+            } else {
+                // 玩家回合（黑子），最小化分数
+                let minEval = Infinity;
+                const moves = getPossibleMoves(board);
+
+                for (const move of moves) {
+                    // 临时落子
+                    board[move.row][move.col] = BLACK;
+                    const eval = minimax(board, depth - 1, true, alpha, beta);
+                    // 撤销落子
+                    board[move.row][move.col] = EMPTY;
+
+                    minEval = Math.min(minEval, eval);
+                    beta = Math.min(beta, eval);
+                    if (beta <= alpha) {
+                        break; // Alpha-Beta剪枝
+                    }
+                }
+                return minEval;
+            }
+        }
+
+        // 获取所有可能的移动（空位）
+        function getPossibleMoves(board) {
+            const moves = [];
+            for (let row = 0; row < BOARD_SIZE; row++) {
+                for (let col = 0; col < BOARD_SIZE; col++) {
+                    if (board[row][col] === EMPTY) {
+                        moves.push({ row, col });
+                    }
+                }
+            }
+            return moves;
+        }
+
+        // 检查游戏是否结束
+        function isGameOver(board) {
+            return checkWinForPlayer(board, WHITE) || checkWinForPlayer(board, BLACK) || isBoardFull();
+        }
+
+        // 检查指定玩家是否获胜
+        function checkWinForPlayer(board, player) {
+            for (let row = 0; row < BOARD_SIZE; row++) {
+                for (let col = 0; col < BOARD_SIZE; col++) {
+                    if (board[row][col] === player) {
+                        if (checkWin(row, col, player)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        // 检查是否为有效移动
+        function isValidMove(row, col) {
+            return row >= 0 && row < BOARD_SIZE && 
+                   col >= 0 && col < BOARD_SIZE && 
+                   board[row][col] === EMPTY;
+        }
+
+        // 执行移动
+        function makeMove(row, col, player) {
+            board[row][col] = player;
+            drawBoard();
+        }
+
+        // 检查获胜条件
+        function checkWin(row, col, player) {
+            const directions = [[0, 1], [1, 0], [1, 1], [1, -1]];
+            
+            for (const [dx, dy] of directions) {
+                let count = 1;
+                
+                // 向正方向检查
+                for (let i = 1; i < 5; i++) {
+                    const newRow = row + i * dx;
+                    const newCol = col + i * dy;
+                    
+                    if (newRow < 0 || newRow >= BOARD_SIZE || 
+                        newCol < 0 || newCol >= BOARD_SIZE ||
+                        board[newRow][newCol] !== player) {
+                        break;
+                    }
+                    count++;
+                }
+                
+                // 向负方向检查
+                for (let i = 1; i < 5; i++) {
+                    const newRow = row - i * dx;
+                    const newCol = col - i * dy;
+                    
+                    if (newRow < 0 || newRow >= BOARD_SIZE || 
+                        newCol < 0 || newCol >= BOARD_SIZE ||
+                        board[newRow][newCol] !== player) {
+                        break;
+                    }
+                    count++;
+                }
+                
+                if (count >= 5) {
+                    return true;
+                }
+            }
+            
+            return false;
+        }
+
+        // 检查棋盘是否已满
+        function isBoardFull() {
+            for (let i = 0; i < BOARD_SIZE; i++) {
+                for (let j = 0; j < BOARD_SIZE; j++) {
+                    if (board[i][j] === EMPTY) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        // 结束游戏
+        function endGame(message, type) {
+            gameOver = true;
+            const statusElement = document.getElementById('gameStatus');
+            statusElement.textContent = message;
+            statusElement.className = `game-status-${type}`;
+        }
+
+        // 更新游戏状态显示
+        function updateGameStatus() {
+            const statusElement = document.getElementById('gameStatus');
+            
+            if (gameOver) return;
+            
+            if (currentPlayer === BLACK) {
+                statusElement.textContent = '轮到您下棋（黑子）';
+                statusElement.className = 'game-status-player';
+            } else if (isAIThinking) {
+                statusElement.textContent = '电脑思考中...';
+                statusElement.className = 'game-status-ai';
+            } else {
+                statusElement.textContent = '轮到电脑下棋（白子）';
+                statusElement.className = 'game-status-ai';
+            }
+        }
+
+        // 新游戏
+        function newGame() {
+            initGame();
+        }
+
+        // 添加事件监听器
+        canvas.addEventListener('click', handleCanvasClick);
+
+        // 启动游戏
+        initGame();
+    </script>
+</body>
+</html>
